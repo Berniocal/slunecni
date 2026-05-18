@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Sluneční soustava – gravitace</title>
+  <style>
+    :root {
+      --bg: #070b16;
+      --panel: rgba(14, 22, 40, 0.88);
+      --panel2: rgba(21, 32, 56, 0.94);
+      --text: #eef5ff;
+      --muted: #aebbd1;
+      --accent: #8fd3ff;
+      --accent2: #ffdf7e;
+      --border: rgba(255,255,255,0.14);
+      --shadow: 0 18px 50px rgba(0,0,0,0.35);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 40%, #17213a 0%, #080b16 45%, #02040a 100%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #app { position: fixed; inset: 0; }
+    canvas { display: block; }
+
+    .drawer {
+      position: fixed;
+      z-index: 20;
+      border: 1px solid var(--border);
+      background: var(--panel2);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+      border-radius: 24px;
+      overflow: hidden;
+    }
+
+    .drawerHeader {
+      width: 100%;
+      border: 0;
+      background: linear-gradient(135deg, rgba(143,211,255,0.18), rgba(255,223,126,0.10));
+      color: var(--text);
+      padding: 12px 16px;
+      font-weight: 850;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .drawerHeader span:last-child {
+      color: var(--accent2);
+      font-size: 18px;
+      transition: transform 0.2s ease;
+    }
+
+    .drawer.collapsed .drawerHeader span:last-child { transform: rotate(-90deg); }
+    .drawerBody {
+      padding: 14px;
+      transition: max-height 0.22s ease, opacity 0.18s ease, padding 0.22s ease;
+      max-height: 70vh;
+      opacity: 1;
+      overflow: auto;
+    }
+    .drawer.collapsed .drawerBody {
+      max-height: 0;
+      opacity: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      overflow: hidden;
+    }
+
+    #controlDrawer {
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .button, .hint, .sliderBox {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.055);
+      border-radius: 18px;
+    }
+
+    .button {
+      color: var(--text);
+      padding: 10px 13px;
+      cursor: pointer;
+      font-weight: 750;
+      transition: 0.15s ease;
+      user-select: none;
+    }
+    .button:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.28); }
+    .button.active {
+      background: linear-gradient(135deg, rgba(255,210,103,0.28), rgba(143,211,255,0.20));
+      border-color: rgba(255,223,126,0.65);
+      color: white;
+    }
+
+    .hint {
+      padding: 10px 13px;
+      color: var(--muted);
+      font-size: 14px;
+      flex: 1 1 360px;
+      line-height: 1.45;
+    }
+
+    .sliderBox {
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .sliderBox input { width: 130px; }
+
+    #infoDrawer {
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    #infoPanel h2 { margin: 0 0 6px; font-size: 25px; }
+    #infoPanel h3 { margin: 18px 0 8px; font-size: 17px; color: var(--accent2); }
+    #infoPanel p { color: var(--muted); line-height: 1.45; margin: 7px 0; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 13px 0;
+    }
+    .stat {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 15px;
+      padding: 9px;
+    }
+    .stat b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
+    .stat span { display: block; margin-top: 3px; font-size: 15px; }
+
+    .formula {
+      background: rgba(0,0,0,0.24);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 16px;
+      padding: 12px;
+      margin-top: 10px;
+      line-height: 1.55;
+      color: #eef5ff;
+      overflow-x: auto;
+    }
+
+    .formula .MathJax { font-size: 108% !important; }
+
+    .selection {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .pill {
+      border-radius: 999px;
+      padding: 7px 10px;
+      background: rgba(143,211,255,0.12);
+      border: 1px solid rgba(143,211,255,0.26);
+      color: #dff4ff;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    @media (max-width: 760px) {
+      #controlDrawer { top: 8px; left: 8px; right: 8px; }
+      #infoDrawer { left: 8px; right: 8px; bottom: 8px; }
+      .drawerHeader { padding: 10px 13px; font-size: 14px; }
+      .drawerBody { padding: 11px; max-height: 48vh; }
+      .controls { gap: 7px; }
+      .button, .hint, .sliderBox { font-size: 13px; padding: 8px 10px; }
+      .hint { flex-basis: 100%; }
+      #infoPanel h2 { font-size: 21px; }
+      .grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['\\(', '\\)'], ['$', '$']],
+        displayMath: [['\\[', '\\]']],
+        processEscapes: true
+      },
+      svg: { fontCache: 'global' },
+      startup: { typeset: false }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <section id="controlDrawer" class="drawer">
+    <button id="controlToggle" class="drawerHeader">
+      <span>Ovládání a režimy</span><span>▾</span>
+    </button>
+    <div class="drawerBody">
+      <div class="controls">
+        <button id="forceBtn" class="button">Gravitační síla: vypnuto</button>
+        <button id="resetBtn" class="button">Reset pohledu</button>
+        <button id="realPeriodsBtn" class="button">Poměrové oběhy: vypnuto</button>
+        <div class="sliderBox">Rychlost <input id="speedRange" type="range" min="0" max="5" step="0.05" value="1"></div>
+        <div id="modeHint" class="hint">Tažením myší/prstem se rozhlížíš, kolečkem přibližuješ. Kliknutím zobrazíš údaje a vzorový výpočet \(g = G \cdot \frac{M}{R^2}\).</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="infoDrawer" class="drawer">
+    <button id="infoToggle" class="drawerHeader">
+      <span>Údaje a výpočty</span><span>▾</span>
+    </button>
+    <div id="infoPanel" class="drawerBody">
+      <h2>Vyber těleso</h2>
+      <p>Klikni na Slunce, planetu nebo měsíc. V režimu <b>Gravitační síla</b> vyber dvě tělesa a zobrazí se výpočet síly mezi nimi.</p>
+      <h3>Vzorce</h3>
+      <div class="formula">
+        \[
+          g = G \cdot \frac{M}{R^2}
+        \]
+        \[
+          F = G \cdot \frac{m_1 \cdot m_2}{r^2}
+        \]
+        <p style="margin-bottom:0">Vše se počítá v jednotkách SI. Vzdálenosti v animaci jsou jen názorně škálované.</p>
+      </div>
+    </div>
+  </section>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const G = 6.67430e-11;
+
+    const bodies = [
+      { name:'Slunce', type:'hvězda', parent:null, mass:1.9885e30, radiusKm:696340, distanceKm:0, color:0xffcc44, size:7.5, orbit:0, period:0, rotationHours:609.12, info:'Hvězda uprostřed Sluneční soustavy. Obsahuje téměř všechnu hmotnost soustavy.' },
+      { name:'Merkur', type:'planeta', parent:'Slunce', mass:3.3011e23, radiusKm:2439.7, distanceKm:57.9e6, color:0xd8d1c6, size:1.15, orbit:14, period:88, rotationHours:1407.6, info:'Nejmenší planeta a nejbližší planeta ke Slunci.' },
+      { name:'Venuše', type:'planeta', parent:'Slunce', mass:4.8675e24, radiusKm:6051.8, distanceKm:108.2e6, color:0xffd184, size:1.72, orbit:20, period:225, rotationHours:-5832.5, info:'Planeta podobné velikosti jako Země, ale s velmi hustou atmosférou.' },
+      { name:'Země', type:'planeta', parent:'Slunce', mass:5.9724e24, radiusKm:6371, distanceKm:149.6e6, color:0x5db7ff, size:1.85, orbit:27, period:365, rotationHours:23.93, info:'Naše planeta. Má kapalnou vodu na povrchu a jeden přirozený měsíc.' },
+      { name:'Měsíc', type:'měsíc', parent:'Země', mass:7.342e22, radiusKm:1737.4, distanceKm:384400, color:0xf2eee4, size:0.68, orbit:3.8, period:27.3, rotationHours:655.7, info:'Přirozená družice Země. Je důležitá pro příliv a odliv.' },
+      { name:'Mars', type:'planeta', parent:'Slunce', mass:6.4171e23, radiusKm:3389.5, distanceKm:227.9e6, color:0xff7a4e, size:1.45, orbit:34, period:687, rotationHours:24.62, info:'Rudá planeta s řídkou atmosférou a polárními čepičkami.' },
+      { name:'Phobos', type:'měsíc', parent:'Mars', mass:1.0659e16, radiusKm:11.1, distanceKm:9376, color:0xd6c6b8, size:0.46, orbit:2.6, period:0.32, rotationHours:7.65, info:'Větší a bližší měsíc Marsu.' },
+      { name:'Deimos', type:'měsíc', parent:'Mars', mass:1.4762e15, radiusKm:6.2, distanceKm:23463, color:0xdcd1c5, size:0.42, orbit:3.5, period:1.26, rotationHours:30.3, info:'Menší a vzdálenější měsíc Marsu.' },
+      { name:'Jupiter', type:'planeta', parent:'Slunce', mass:1.8982e27, radiusKm:69911, distanceKm:778.6e6, color:0xffc79e, size:4.35, orbit:45, period:4333, rotationHours:9.93, info:'Největší planeta Sluneční soustavy. Plynný obr.' },
+      { name:'Io', type:'měsíc', parent:'Jupiter', mass:8.9319e22, radiusKm:1821.6, distanceKm:421700, color:0xffee76, size:0.64, orbit:5.7, period:1.77, rotationHours:42.5, info:'Sopečně velmi aktivní měsíc Jupiteru.' },
+      { name:'Europa', type:'měsíc', parent:'Jupiter', mass:4.7998e22, radiusKm:1560.8, distanceKm:671100, color:0xfff0d4, size:0.60, orbit:6.9, period:3.55, rotationHours:85.2, info:'Ledový měsíc, pod jehož povrchem může být oceán.' },
+      { name:'Ganymed', type:'měsíc', parent:'Jupiter', mass:1.4819e23, radiusKm:2634.1, distanceKm:1070400, color:0xd1b99a, size:0.78, orbit:8.2, period:7.15, rotationHours:171.7, info:'Největší měsíc Sluneční soustavy.' },
+      { name:'Callisto', type:'měsíc', parent:'Jupiter', mass:1.0759e23, radiusKm:2410.3, distanceKm:1882700, color:0xb8ada2, size:0.74, orbit:9.7, period:16.69, rotationHours:400.5, info:'Velký kráterovaný měsíc Jupiteru.' },
+      { name:'Saturn', type:'planeta', parent:'Slunce', mass:5.6834e26, radiusKm:58232, distanceKm:1433.5e6, color:0xffdf9a, size:3.95, orbit:57, period:10759, rotationHours:10.7, info:'Plynný obr známý výraznými prstenci.' },
+      { name:'Titan', type:'měsíc', parent:'Saturn', mass:1.3452e23, radiusKm:2574.7, distanceKm:1221870, color:0xffbf55, size:0.82, orbit:6.8, period:15.95, rotationHours:382.8, info:'Největší měsíc Saturnu s hustou atmosférou.' },
+      { name:'Enceladus', type:'měsíc', parent:'Saturn', mass:1.0802e20, radiusKm:252.1, distanceKm:238020, color:0xf5fbff, size:0.52, orbit:5.2, period:1.37, rotationHours:32.9, info:'Ledový měsíc s gejzíry vodní páry.' },
+      { name:'Uran', type:'planeta', parent:'Slunce', mass:8.6810e25, radiusKm:25362, distanceKm:2872.5e6, color:0xa5ffff, size:2.9, orbit:70, period:30687, rotationHours:-17.2, info:'Ledový obr s výrazně nakloněnou osou rotace.' },
+      { name:'Titania', type:'měsíc', parent:'Uran', mass:3.527e21, radiusKm:788.9, distanceKm:435910, color:0xe2dbce, size:0.56, orbit:5.0, period:8.71, rotationHours:209.0, info:'Největší měsíc Uranu.' },
+      { name:'Oberon', type:'měsíc', parent:'Uran', mass:3.014e21, radiusKm:761.4, distanceKm:583520, color:0xd1cbc2, size:0.54, orbit:6.0, period:13.46, rotationHours:323.0, info:'Vnější velký měsíc Uranu.' },
+      { name:'Neptun', type:'planeta', parent:'Slunce', mass:1.02413e26, radiusKm:24622, distanceKm:4495.1e6, color:0x6e93ff, size:2.85, orbit:83, period:60190, rotationHours:16.1, info:'Nejvzdálenější planeta. Patří mezi ledové obry.' },
+      { name:'Triton', type:'měsíc', parent:'Neptun', mass:2.139e22, radiusKm:1353.4, distanceKm:354760, color:0xd5e4ff, size:0.62, orbit:5.4, period:5.88, rotationHours:141.1, info:'Největší měsíc Neptunu. Obíhá retrográdně.' }
+    ];
+
+    const byName = Object.fromEntries(bodies.map(b => [b.name, b]));
+    const app = document.getElementById('app');
+    const infoPanel = document.getElementById('infoPanel');
+    const forceBtn = document.getElementById('forceBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const speedRange = document.getElementById('speedRange');
+    const realPeriodsBtn = document.getElementById('realPeriodsBtn');
+    const modeHint = document.getElementById('modeHint');
+    const controlDrawer = document.getElementById('controlDrawer');
+    const infoDrawer = document.getElementById('infoDrawer');
+    const controlToggle = document.getElementById('controlToggle');
+    const infoToggle = document.getElementById('infoToggle');
+
+    function typesetMath() {
+      if (window.MathJax?.typesetPromise) MathJax.typesetPromise([infoPanel, modeHint]).catch(() => {});
+    }
+
+    controlToggle.addEventListener('click', () => controlDrawer.classList.toggle('collapsed'));
+    infoToggle.addEventListener('click', () => infoDrawer.classList.toggle('collapsed'));
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x050812, 0.008);
+
+    const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 2000);
+    camera.position.set(0, 38, 88);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    app.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 1.2;
+    controls.maxDistance = 260;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.92));
+    const sunLight = new THREE.PointLight(0xfff0c0, 6, 500, 1.45);
+    scene.add(sunLight);
+
+    const starGeo = new THREE.BufferGeometry();
+    const starPositions = [];
+    for (let i = 0; i < 1800; i++) {
+      const r = 420 + Math.random() * 480;
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      starPositions.push(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.75, sizeAttenuation: true })));
+
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+    const objectMap = new Map();
+    const orbiters = [];
+    const forceLineMat = new THREE.LineBasicMaterial({ color: 0xffdf7e, linewidth: 3 });
+    let forceLine = null;
+    let forceMode = false;
+    let realisticPeriods = false;
+    let selectedForce = [];
+
+    function makeTextSprite(text, color = '#eef5ff') {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = 512; canvas.height = 128;
+      ctx.font = 'bold 42px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 12;
+      ctx.fillStyle = color;
+      ctx.fillText(text, 256, 64);
+      const texture = new THREE.CanvasTexture(canvas);
+      const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(7, 1.75, 1);
+      return sprite;
+    }
+
+    function makeOrbit(radius, parentGroup, color = 0xffffff) {
+      if (!radius) return;
+      const points = [];
+      for (let i = 0; i <= 256; i++) {
+        const a = i / 256 * Math.PI * 2;
+        points.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(points);
+      const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.18 });
+      parentGroup.add(new THREE.Line(geo, mat));
+    }
+
+    function createBody(body) {
+      const parentGroup = body.parent ? byName[body.parent].group : rootGroup;
+      makeOrbit(body.orbit, parentGroup, body.type === 'měsíc' ? 0x9fb4d0 : 0xffffff);
+
+      const pivot = new THREE.Group();
+      parentGroup.add(pivot);
+      const holder = new THREE.Group();
+      holder.position.x = body.orbit;
+      pivot.add(holder);
+
+      const geo = new THREE.SphereGeometry(body.size, 48, 32);
+      const mat = new THREE.MeshStandardMaterial({
+        color: body.color,
+        roughness: 0.62,
+        metalness: 0.02,
+        emissive: new THREE.Color(body.color),
+        emissiveIntensity: body.type === 'měsíc' ? 0.22 : 0.14
+      });
+      if (body.name === 'Slunce') {
+        mat.emissive = new THREE.Color(0xffa600);
+        mat.emissiveIntensity = 1.8;
+      }
+      const mesh = new THREE.Mesh(geo, mat);
+      holder.add(mesh);
+      mesh.userData.bodyName = body.name;
+      objectMap.set(mesh, body);
+
+      if (body.name === 'Saturn') {
+        const ringGeo = new THREE.RingGeometry(body.size * 1.35, body.size * 2.15, 96);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xe8d39e, side: THREE.DoubleSide, transparent: true, opacity: 0.55 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2.45;
+        holder.add(ring);
+      }
+
+      const label = makeTextSprite(body.name, body.type === 'měsíc' ? '#cfe2ff' : '#ffffff');
+      label.position.set(0, body.size + 1.25, 0);
+      holder.add(label);
+
+      body.pivot = pivot;
+      body.group = holder;
+      body.mesh = mesh;
+      orbiters.push(body);
+    }
+
+    bodies.forEach(createBody);
+
+    function fmt(x, digits = 3) {
+      if (!Number.isFinite(x)) return '—';
+      if (x !== 0 && (Math.abs(x) >= 10000 || Math.abs(x) < 0.01)) {
+        const [mantissa, exponent] = x.toExponential(3).split('e');
+        return mantissa.replace('.', ',') + ' · 10^' + Number(exponent);
+      }
+      return x.toLocaleString('cs-CZ', { maximumFractionDigits: digits });
+    }
+    function fmtPeriodDays(days) {
+      if (!days) return '—';
+      if (Math.abs(days) < 1) return `${fmt(days * 24, 2)} h`;
+      if (Math.abs(days) > 800) return `${fmt(days / 365.25, 2)} let`;
+      return `${fmt(days, 2)} dní`;
+    }
+    function fmtRotationHours(hours) {
+      if (!hours && hours !== 0) return '—';
+      const retro = hours < 0 ? ' retrográdně' : '';
+      const h = Math.abs(hours);
+      if (h > 72) return `${fmt(h / 24, 2)} dní${retro}`;
+      return `${fmt(h, 2)} h${retro}`;
+    }
+    function sci(x) {
+      const parts = x.toExponential(3).split('e');
+      const m = parts[0].replace('.', '{,}');
+      const e = Number(parts[1]);
+      return `${m} \\cdot 10^{${e}}`;
+    }
+    function texDec(x, digits = 2) {
+      return fmt(x, digits).replace(',', '{,}');
+    }
+    function texNum(x, digits = 3) {
+      if (!Number.isFinite(x)) return '—';
+      if (Math.abs(x) >= 10000 || Math.abs(x) < 0.01) return texSci(x);
+      return texDec(x, digits);
+    }
+    function texSci(x) {
+      return sci(x);
+    }
+    function texPeriodDays(days) {
+      if (!days) return '—';
+      if (Math.abs(days) < 1) return `\\(${texDec(days * 24, 2)}\\,\\mathrm{h}\\)`;
+      if (Math.abs(days) > 800) return `\\(${texDec(days / 365.25, 2)}\\,\\mathrm{let}\\)`;
+      return `\\(${texDec(days, 2)}\\,\\mathrm{dní}\\)`;
+    }
+    function texRotationHours(hours) {
+      if (!hours && hours !== 0) return '—';
+      const retro = hours < 0 ? '\\,\\mathrm{retrográdně}' : '';
+      const h = Math.abs(hours);
+      if (h > 72) return `\\(${texDec(h / 24, 2)}\\,\\mathrm{dní}${retro}\\)`;
+      return `\\(${texDec(h, 2)}\\,\\mathrm{h}${retro}\\)`;
+    }
+    function surfaceGravity(b) { return G * b.mass / Math.pow(b.radiusKm * 1000, 2); }
+    function circularOrbitSpeed(b) {
+      if (!b.parent || !byName[b.parent] || !b.distanceKm) return null;
+      const parent = byName[b.parent];
+      const r = b.distanceKm * 1000;
+      return Math.sqrt(G * parent.mass / r);
+    }
+    function realDistanceMeters(a, b) {
+      if (a.name === b.parent || b.name === a.parent) {
+        const child = a.parent === b.name ? a : b;
+        return child.distanceKm * 1000;
+      }
+      if (a.parent === 'Slunce' && b.parent === 'Slunce') return Math.abs(a.distanceKm - b.distanceKm) * 1000;
+      if (a.name === 'Slunce' && b.parent === 'Slunce') return b.distanceKm * 1000;
+      if (b.name === 'Slunce' && a.parent === 'Slunce') return a.distanceKm * 1000;
+      const pa = a.parent === 'Slunce' ? a.distanceKm : byName[a.parent]?.distanceKm || 0;
+      const pb = b.parent === 'Slunce' ? b.distanceKm : byName[b.parent]?.distanceKm || 0;
+      return Math.max(Math.abs(pa - pb), 1) * 1000;
+    }
+    function forceBetween(a, b) {
+      const r = realDistanceMeters(a, b);
+      return { r, F: G * a.mass * b.mass / (r * r) };
+    }
+
+    function openInfoDrawer() {
+      infoDrawer.classList.remove('collapsed');
+    }
+
+    function setInfoForBody(b) {
+      openInfoDrawer();
+      const g = surfaceGravity(b);
+      const Rm = b.radiusKm * 1000;
+      const vk = circularOrbitSpeed(b);
+      const parent = b.parent ? byName[b.parent] : null;
+      const orbitBlock = vk && parent ? String.raw`
+        <h3>Vzorový výpočet kruhové oběžné rychlosti</h3>
+        <div class="formula">
+          \[
+            v_k = \sqrt{\frac{G \cdot M}{r}}
+          \]
+          \[
+            M = ${texSci(parent.mass)}\,\mathrm{kg}
+          \]
+          \[
+            r = ${texSci(b.distanceKm * 1000)}\,\mathrm{m}
+          \]
+          \[
+            v_k = \sqrt{\frac{6{,}67430 \cdot 10^{-11} \cdot ${texSci(parent.mass)}}{${texSci(b.distanceKm * 1000)}}}
+          \]
+          \[
+            v_k \doteq ${texDec(vk / 1000, 2)}\,\mathrm{km\,s^{-1}}
+          \]
+        </div>
+      ` : '';
+
+      infoPanel.innerHTML = String.raw`
+        <h2>${b.name}</h2>
+        <p><b>${b.type}</b> · ${b.info}</p>
+        <div class="grid">
+          <div class="stat"><b>Hmotnost</b><span>\(${texSci(b.mass)}\,\mathrm{kg}\)</span></div>
+          <div class="stat"><b>Poloměr</b><span>\(${texNum(b.radiusKm, 1)}\,\mathrm{km}\)</span></div>
+          <div class="stat"><b>Vzdálenost od středu ${b.parent || 'soustavy'}</b><span>${b.distanceKm ? String.raw`\(${texNum(b.distanceKm, 1)}\,\mathrm{km}\)` : '—'}</span></div>
+          <div class="stat"><b>g na povrchu</b><span>\(${texDec(g, 2)}\,\mathrm{m\,s^{-2}}\)</span></div>
+          <div class="stat"><b>Oběžná doba</b><span>${texPeriodDays(b.period)}</span></div>
+          <div class="stat"><b>Rotační doba</b><span>${texRotationHours(b.rotationHours)}</span></div>
+          <div class="stat"><b>Kruhová rychlost</b><span>${vk ? String.raw`\(${texDec(vk / 1000, 2)}\,\mathrm{km\,s^{-1}}\)` : '—'}</span></div>
+        </div>
+        <h3>Vzorový výpočet gravitačního zrychlení</h3>
+        <div class="formula">
+          \[
+            g = G \cdot \frac{M}{R^2}
+          \]
+          \[
+            G = 6{,}67430 \cdot 10^{-11}\,\mathrm{N\,m^2\,kg^{-2}}
+          \]
+          \[
+            M = ${texSci(b.mass)}\,\mathrm{kg}
+          \]
+          \[
+            R = ${texDec(b.radiusKm, 1)}\,\mathrm{km} = ${texSci(Rm)}\,\mathrm{m}
+          \]
+          \[
+            g = 6{,}67430 \cdot 10^{-11} \cdot \frac{${texSci(b.mass)}}{\left(${texSci(Rm)}\right)^2}
+          \]
+          \[
+            g \doteq ${texDec(g, 2)}\,\mathrm{m\,s^{-2}}
+          \]
+        </div>
+        <p>U oběžné doby i kruhové oběžné rychlosti se používá střední vzdálenost od středu tělesa, kolem kterého objekt obíhá: planety od středu Slunce, měsíce od středu své planety.</p>
+        ${orbitBlock}
+      `;
+      typesetMath();
+    }
+
+    function setForceInfo() {
+      openInfoDrawer();
+      if (selectedForce.length === 0) {
+        infoPanel.innerHTML = String.raw`<h2>Gravitační síla</h2><p>Vyber dvě tělesa. Například Slunce a Země, Jupiter a Io nebo Země a Měsíc.</p><div class="formula">\[F = G \cdot \frac{m_1 \cdot m_2}{r^2}\]</div>`;
+        typesetMath();
+        return;
+      }
+      if (selectedForce.length === 1) {
+        infoPanel.innerHTML = String.raw`<h2>Gravitační síla</h2><p>Vybráno první těleso:</p><div class="selection"><span class="pill">${selectedForce[0].name}</span></div><p>Teď klikni na druhé těleso.</p><div class="formula">\[F = G \cdot \frac{m_1 \cdot m_2}{r^2}\]</div>`;
+        typesetMath();
+        return;
+      }
+      const [a, b] = selectedForce;
+      const { r, F } = forceBetween(a, b);
+      infoPanel.innerHTML = String.raw`
+        <h2>Gravitační síla</h2>
+        <div class="selection"><span class="pill">${a.name}</span><span class="pill">${b.name}</span></div>
+        <h3>Vzorový výpočet</h3>
+        <div class="formula">
+          \[
+            F = G \cdot \frac{m_1 \cdot m_2}{r^2}
+          \]
+          \[
+            G = 6{,}67430 \cdot 10^{-11}\,\mathrm{N\,m^2\,kg^{-2}}
+          \]
+          \[
+            m_1 = ${texSci(a.mass)}\,\mathrm{kg}
+          \]
+          \[
+            m_2 = ${texSci(b.mass)}\,\mathrm{kg}
+          \]
+          \[
+            r = ${texSci(r)}\,\mathrm{m}
+          \]
+          \[
+            F = 6{,}67430 \cdot 10^{-11} \cdot \frac{${texSci(a.mass)} \cdot ${texSci(b.mass)}}{\left(${texSci(r)}\right)^2}
+          \]
+          \[
+            F \doteq ${texSci(F)}\,\mathrm{N}
+          \]
+        </div>
+        <p>U dvojice planeta–měsíc se bere střední vzdálenost měsíce od planety. U dvojic planet jde o zjednodušenou vzdálenost podle jejich středních vzdáleností od Slunce.</p>
+      `;
+      typesetMath();
+      drawForceLine(a, b);
+    }
+
+    function drawForceLine(a, b) {
+      if (forceLine) scene.remove(forceLine);
+      const pa = new THREE.Vector3();
+      const pb = new THREE.Vector3();
+      a.mesh.getWorldPosition(pa);
+      b.mesh.getWorldPosition(pb);
+      const geo = new THREE.BufferGeometry().setFromPoints([pa, pb]);
+      forceLine = new THREE.Line(geo, forceLineMat);
+      scene.add(forceLine);
+    }
+
+    function clearHighlights() {
+      bodies.forEach(b => b.mesh.scale.set(1,1,1));
+    }
+    function highlightBody(b, scale = 1.25) { b.mesh.scale.set(scale, scale, scale); }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let down = null;
+
+    renderer.domElement.addEventListener('pointerdown', e => {
+      down = { x: e.clientX, y: e.clientY };
+    });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
+      pointer.x = (e.clientX / innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects([...objectMap.keys()], false);
+      if (!hits.length) return;
+      const body = objectMap.get(hits[0].object);
+      clearHighlights();
+
+      if (forceMode) {
+        if (selectedForce.length === 2) selectedForce = [];
+        if (!selectedForce.includes(body)) selectedForce.push(body);
+        selectedForce.forEach(x => highlightBody(x, 1.35));
+        setForceInfo();
+      } else {
+        selectedForce = [];
+        if (forceLine) { scene.remove(forceLine); forceLine = null; }
+        highlightBody(body, 1.22);
+        setInfoForBody(body);
+      }
+    });
+
+    forceBtn.addEventListener('click', () => {
+      forceMode = !forceMode;
+      selectedForce = [];
+      clearHighlights();
+      if (forceLine) { scene.remove(forceLine); forceLine = null; }
+      forceBtn.classList.toggle('active', forceMode);
+      forceBtn.textContent = forceMode ? 'Gravitační síla: zapnuto' : 'Gravitační síla: vypnuto';
+      modeHint.innerHTML = forceMode ? 'Režim síly: klikni na dvě tělesa. Po druhém kliknutí se ukáže výpočet \\(F = G \cdot \\frac{m_1 \cdot m_2}{r^2}\\).' : 'Tažením myší/prstem se rozhlížíš, kolečkem přibližuješ. Kliknutím zobrazíš údaje a vzorový výpočet \\(g = G \cdot \\frac{M}{R^2}\\).';
+      typesetMath();
+      if (forceMode) setForceInfo();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      camera.position.set(0, 38, 88);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+
+    realPeriodsBtn.addEventListener('click', () => {
+      realisticPeriods = !realisticPeriods;
+      realPeriodsBtn.classList.toggle('active', realisticPeriods);
+      realPeriodsBtn.textContent = realisticPeriods ? 'Poměrové oběhy: zapnuto' : 'Poměrové oběhy: vypnuto';
+      modeHint.innerHTML = realisticPeriods
+        ? 'Poměrové oběhy jsou zapnuté: oběžné doby jsou vůči sobě přibližně správně. Například za jeden oběh Země oběhne Měsíc Zemi asi \(365/27{,}3 \doteq 13{,}4\)-krát.'
+        : (forceMode ? 'Režim síly: klikni na dvě tělesa. Po druhém kliknutí se ukáže výpočet \(F = G \cdot \frac{m_1 \cdot m_2}{r^2}\).' : 'Tažením myší/prstem se rozhlížíš, kolečkem přibližuješ. Kliknutím zobrazíš údaje a vzorový výpočet \(g = G \cdot \frac{M}{R^2}\).');
+      typesetMath();
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    window.addEventListener('load', () => typesetMath());
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      const speed = Number(speedRange.value);
+      for (const b of orbiters) {
+        if (b.period && b.orbit) {
+          const visualAngularSpeed = 8 / Math.sqrt(b.period);
+          const proportionalAngularSpeed = 42 / b.period;
+          b.pivot.rotation.y = t * speed * (realisticPeriods ? proportionalAngularSpeed : visualAngularSpeed);
+        }
+        if (b.mesh) b.mesh.rotation.y += 0.004 + 0.004 * speed;
+      }
+      if (forceMode && selectedForce.length === 2) drawForceLine(selectedForce[0], selectedForce[1]);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
